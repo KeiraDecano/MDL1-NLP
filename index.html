@@ -1,0 +1,314 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Ipil Weather & Air Quality Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        max-width: 900px;
+        margin: 30px auto;
+        padding: 20px;
+        background: white;
+        color: black;
+    }
+
+    h1 {
+        font-size: 32px;
+        margin-bottom: 55px;
+        line-height: 1.3;
+    }
+
+    h2 {
+        font-size: 25px;
+        margin-top: 45px;
+        margin-bottom: 30px;
+    }
+
+    .chartBox {
+        position: relative;
+        width: 100%;
+        height: 320px;
+        margin: 35px 0 65px;
+    }
+
+    #errorMsg {
+        color: red;
+        font-weight: bold;
+    }
+
+    @media(max-width:600px) {
+        body {
+            margin: 15px auto;
+            padding: 15px;
+        }
+
+        h1 {
+            font-size: 26px;
+            margin-bottom: 45px;
+        }
+
+        h2 {
+            font-size: 21px;
+        }
+
+        .chartBox {
+            height: 300px;
+            margin-bottom: 65px;
+        }
+    }
+</style>
+</head>
+
+<body>
+
+<h1>
+Ipil, Zamboanga Sibugay Weather & Air Quality Dashboard
+</h1>
+
+<div id="errorMsg"></div>
+
+<!-- TEMPERATURE -->
+<h2>Temperature (°C)</h2>
+
+<div class="chartBox">
+    <canvas id="chartTemp"></canvas>
+</div>
+
+<!-- PRECIPITATION -->
+<h2>Precipitation Probability (%)</h2>
+
+<div class="chartBox">
+    <canvas id="chartRain"></canvas>
+</div>
+
+<!-- AIR QUALITY -->
+<h2>Air Quality PM2.5 & PM10 (μg/m³)</h2>
+
+<div class="chartBox">
+    <canvas id="chartAir"></canvas>
+</div>
+
+<script>
+
+const LAT = 7.78;
+const LON = 122.64;
+const TIMEZONE = "Asia/Manila";
+
+let chartTemp, chartRain, chartAir;
+
+async function loadData() {
+
+    document.getElementById("errorMsg").innerText = "";
+
+    try {
+
+        const forecastUrl =
+        `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=temperature_2m,precipitation_probability&timezone=${TIMEZONE}`;
+
+        const airUrl =
+        `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}&hourly=pm10,pm2_5&timezone=${TIMEZONE}`;
+
+        const [forecastRes, airRes] = await Promise.all([
+            fetch(forecastUrl),
+            fetch(airUrl)
+        ]);
+
+        if (!forecastRes.ok || !airRes.ok) {
+            throw new Error("API Fetch Failed!");
+        }
+
+        const forecastData = await forecastRes.json();
+        const airData = await airRes.json();
+
+        const times = forecastData.hourly.time;
+
+        const tempArr =
+            forecastData.hourly.temperature_2m;
+
+        const rainArr =
+            forecastData.hourly.precipitation_probability;
+
+        const pm25Arr =
+            airData.hourly.pm2_5;
+
+        const pm10Arr =
+            airData.hourly.pm10;
+
+        // FORMAT TIME LABELS
+        const labels = times.map(time => {
+            return time.replace("T", " ");
+        });
+
+        // DESTROY OLD CHARTS
+        if(chartTemp) chartTemp.destroy();
+        if(chartRain) chartRain.destroy();
+        if(chartAir) chartAir.destroy();
+
+        // COMMON OPTIONS
+        const commonOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            plugins: {
+                legend: {
+                    display: true,
+                    position: "top"
+                }
+            },
+
+            scales: {
+                x: {
+                    title: {
+                        display: true,
+                        text: "Time"
+                    },
+                    ticks: {
+                        maxTicksLimit: 15,
+                        maxRotation: 50,
+                        minRotation: 45
+                    }
+                },
+
+                y: {
+                    beginAtZero: false
+                }
+            }
+        };
+
+        // TEMPERATURE CHART
+        chartTemp = new Chart(
+            document.getElementById("chartTemp"),
+            {
+                type: "line",
+
+                data: {
+                    labels: labels,
+
+                    datasets: [{
+                        label: "Temperature °C",
+                        data: tempArr,
+                        borderColor: "#ff4444",
+                        backgroundColor: "#ff4444",
+                        borderWidth: 2,
+                        pointRadius: 3,
+                        tension: 0
+                    }]
+                },
+
+                options: {
+                    ...commonOptions,
+                    scales: {
+                        ...commonOptions.scales,
+                        y: {
+                            title: {
+                                display: true,
+                                text: "Temperature °C"
+                            }
+                        }
+                    }
+                }
+            }
+        );
+
+        // PRECIPITATION CHART
+        chartRain = new Chart(
+            document.getElementById("chartRain"),
+            {
+                type: "bar",
+
+                data: {
+                    labels: labels,
+
+                    datasets: [{
+                        label: "Rain Chance %",
+                        data: rainArr,
+                        backgroundColor: "#3498db",
+                        borderColor: "#3498db"
+                    }]
+                },
+
+                options: {
+                    ...commonOptions,
+                    scales: {
+                        ...commonOptions.scales,
+                        y: {
+                            min: 0,
+                            max: 100,
+                            title: {
+                                display: true,
+                                text: "Probability %"
+                            }
+                        }
+                    }
+                }
+            }
+        );
+
+        // AIR QUALITY CHART
+        chartAir = new Chart(
+            document.getElementById("chartAir"),
+            {
+                type: "line",
+
+                data: {
+                    labels: labels,
+
+                    datasets: [
+                        {
+                            label: "PM2.5",
+                            data: pm25Arr,
+                            borderColor: "#2ecc71",
+                            backgroundColor: "#2ecc71",
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            tension: 0
+                        },
+
+                        {
+                            label: "PM10",
+                            data: pm10Arr,
+                            borderColor: "#f39c12",
+                            backgroundColor: "#f39c12",
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            tension: 0
+                        }
+                    ]
+                },
+
+                options: {
+                    ...commonOptions,
+                    scales: {
+                        ...commonOptions.scales,
+                        y: {
+                            title: {
+                                display: true,
+                                text: "Concentration μg/m³"
+                            }
+                        }
+                    }
+                }
+            }
+        );
+
+    } catch(err) {
+
+        document.getElementById("errorMsg").innerText =
+            "Error loading dashboard data: " + err.message;
+
+    }
+}
+
+loadData();
+
+</script>
+
+</body>
+</html>
